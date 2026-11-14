@@ -75,9 +75,9 @@
     <!-- particulas que recorren el flujo -->
     <g>
       <circle r="5" fill="#a29bfe"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></circle>
-      <circle r="5" fill="#a29bfe"><animateMotion dur="1.6s" begin="0.8s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></circle>
-      <circle r="5" fill="#ff9f6b"><animateMotion dur="1.2s" begin="0.3s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion></circle>
-      <circle r="4" fill="#3fdd78"><animateMotion dur="1.2s" begin="0.6s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion></circle>
+      <circle r="5" fill="#a29bfe"><animateMotion dur="1.6s" begin="-0.8s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></circle>
+      <circle r="5" fill="#ff9f6b"><animateMotion dur="1.2s" begin="-0.3s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion></circle>
+      <circle r="4" fill="#3fdd78"><animateMotion dur="1.2s" begin="-0.6s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion></circle>
     </g>
 
     <!-- pie -->
