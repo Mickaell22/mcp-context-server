@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Hook de Claude Code: recuerda usar mcp-context justo cuando se lo salta.
+"""Hook de Claude Code: obliga a consultar mcp-context antes de buscar a ciegas.
 
-La regla del CLAUDE.md global se cumple en consultas grandes, pero en las
-chicas Claude va directo a Grep/Glob/Explore. Este hook mete un recordatorio
-en ese momento (no bloquea: una búsqueda trivial sigue permitida).
+La regla del CLAUDE.md global se cumplía en consultas grandes, pero en las
+chicas Claude iba directo a Grep/Glob/Explore. El dueño prefirió gastar unos
+tokens de más a que se lo salte, así que en un proyecto indexado se bloquea.
 
-- PreToolUse (Grep|Glob|Agent): si la sesión aún no usó mcp-context, agrega
-  `additionalContext` (como mucho MAX_AVISOS veces por sesión). Si conoce la
-  lista de proyectos y el directorio no es uno indexado, no dice nada.
+- PreToolUse (Grep|Glob|Agent): en un proyecto indexado, si la sesión aún no
+  usó mcp-context, bloquea (código 2) con el query_context a usar; desde la
+  primera consulta queda libre. Si todavía no conoce la lista de proyectos,
+  solo recuerda (como mucho MAX_AVISOS veces). Fuera de los indexados, nada.
 - PostToolUse (mcp__mcp-context__.*): marca la sesión como "ya lo usó"; si fue
   `list_projects`, guarda las rutas indexadas para que el aviso diga el nombre.
 
@@ -38,7 +39,7 @@ def _proyectos(respuesta) -> list[dict]:
                 pass
         elif isinstance(x, dict):
             if isinstance(x.get("path"), str) and isinstance(x.get("name"), str):
-                encontrados.append({k: x.get(k) for k in ("name", "path", "last_indexed")})
+                encontrados.append({k: x.get(k) for k in ("name", "path", "last_indexed", "index_stale")})
             for v in x.values():
                 recorrer(v)
         elif isinstance(x, list):
@@ -94,12 +95,16 @@ def main() -> None:
         if proyecto is None:
             return  # directorio no indexado: la regla no aplica
     if proyecto:
-        aviso = (
-            f"Recordatorio (regla global de mcp-context): estás en '{proyecto['name']}', indexado en mcp-context"
-            f"{' (último índice ' + str(proyecto['last_indexed']) + ')' if proyecto.get('last_indexed') else ''}. "
-            f"Antes de {herramienta}, usa query_context(project='{proyecto['name']}') o find_usages, salvo que sea "
-            "una búsqueda trivial de 1-2 strings o ya sepas el archivo y la línea exactos."
+        nombre = proyecto["name"]
+        print(
+            f"Bloqueado por la regla de mcp-context: estás en '{nombre}', indexado. Antes de {herramienta}, "
+            f"consulta query_context(project='{nombre}') (o find_usages / get_file) al menos una vez en esta "
+            "sesión; después Grep/Glob quedan libres."
+            + (f" El índice puede estar viejo: corre antes index_project(project='{nombre}', incremental=True)."
+               if proyecto.get("index_stale") else ""),
+            file=sys.stderr,
         )
+        sys.exit(2)
     else:
         aviso = (
             "Recordatorio (regla global de mcp-context): todavía no consultaste mcp-context en esta sesión. Si este "

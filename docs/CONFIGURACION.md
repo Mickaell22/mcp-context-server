@@ -42,7 +42,7 @@ Las variables criticas (`DEEPSEEK_API_KEY`, `DATABASE_URL`, `PROJECTS_BASE_PATH`
 
 ## Recordatorio en Claude Code (hook)
 
-La regla del CLAUDE.md global ("consulta mcp-context antes de explorar") se cumple en las consultas grandes, pero en las chicas Claude suele ir directo a `Grep`/`Glob`/`Explore`. `hooks/recordatorio.py` le recuerda la regla justo en ese momento: la primera vez (como mucho dos) que busca a ciegas en una sesión que todavía no usó mcp-context. No bloquea nada, porque una búsqueda trivial sigue siendo válida. Cuando Claude llama a `list_projects`, el hook guarda las rutas indexadas, así el aviso nombra el proyecto y no dice nada fuera de los proyectos indexados. Guarda su estado en `~/.cache/mcp-context-hook/`.
+La regla del CLAUDE.md global ("consulta mcp-context antes de explorar") se cumplía en las consultas grandes, pero en las chicas Claude iba directo a `Grep`/`Glob`/`Explore`. `hooks/recordatorio.py` lo vuelve obligatorio: dentro de un proyecto indexado, esas herramientas quedan **bloqueadas** hasta que la sesión consulta mcp-context una vez (cualquier tool del MCP). El mensaje del bloqueo trae el `query_context(project=...)` exacto y, si el índice está viejo, el `index_project(incremental=True)`. Fuera de los proyectos indexados no hace nada. Las rutas indexadas las aprende de la respuesta de `list_projects`; mientras no la conoce, solo recuerda la regla sin bloquear. Guarda su estado en `~/.cache/mcp-context-hook/`.
 
 En `~/.claude/settings.json`, dentro de `hooks`:
 
