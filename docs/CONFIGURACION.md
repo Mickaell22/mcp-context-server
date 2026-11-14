@@ -40,6 +40,17 @@ Todas las variables van en `server/.env` (plantilla: `.env.example` en la raiz).
 
 Las variables criticas (`DEEPSEEK_API_KEY`, `DATABASE_URL`, `PROJECTS_BASE_PATH`, `CHROMA_PERSIST_PATH`) son validadas al arrancar el servidor: si falta alguna, el proceso falla con un `RuntimeError` que indica exactamente cual variable falta.
 
+## Recordatorio en Claude Code (hook)
+
+La regla del CLAUDE.md global ("consulta mcp-context antes de explorar") se cumple en las consultas grandes, pero en las chicas Claude suele ir directo a `Grep`/`Glob`/`Explore`. `hooks/recordatorio.py` le recuerda la regla justo en ese momento: la primera vez (como mucho dos) que busca a ciegas en una sesión que todavía no usó mcp-context. No bloquea nada, porque una búsqueda trivial sigue siendo válida. Cuando Claude llama a `list_projects`, el hook guarda las rutas indexadas, así el aviso nombra el proyecto y no dice nada fuera de los proyectos indexados. Guarda su estado en `~/.cache/mcp-context-hook/`.
+
+En `~/.claude/settings.json`, dentro de `hooks`:
+
+```json
+"PreToolUse":  [{ "matcher": "Grep|Glob|Agent",      "hooks": [{ "type": "command", "command": "python3 -I \"<ruta del repo>/hooks/recordatorio.py\"", "timeout": 5 }] }],
+"PostToolUse": [{ "matcher": "mcp__mcp-context__.*", "hooks": [{ "type": "command", "command": "python3 -I \"<ruta del repo>/hooks/recordatorio.py\"", "timeout": 5 }] }]
+```
+
 ## Costos de DeepSeek
 
 DeepSeek factura por franja horaria: off-peak cuesta la mitad que peak. Las horas peak son **01:00-04:00 y 06:00-10:00 UTC, solo de lunes a viernes** (el fin de semana es off-peak todo el dia), que en hora de Ecuador (UTC-5) caen en **20:00-23:00 y 01:00-05:00** — trabajando de dia siempre pagas off-peak. El calculo de costo elige la tarifa segun la hora UTC de cada llamada (`deepseek_client._rates()`) y cobra aparte la entrada que DeepSeek ya tenia en cache (`cache_read_input_tokens`). Las seis tarifas son env vars. Precios revisados el 2026-10-09:

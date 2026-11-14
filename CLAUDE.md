@@ -23,6 +23,7 @@ mcp-context-server/
 ├── server/          # Backend Python — MCP Server
 │   └── .venv/       # Virtualenv local (ignorado en git)
 ├── sql/             # Schema PostgreSQL
+├── hooks/           # recordatorio.py: hook de Claude Code que recuerda usar el MCP (docs/CONFIGURACION.md)
 ├── CLAUDE.md
 ├── README.md
 └── .env.example
