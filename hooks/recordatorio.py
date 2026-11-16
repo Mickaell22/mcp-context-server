@@ -12,6 +12,9 @@ tokens de más a que se lo salte, así que en un proyecto indexado se bloquea.
 - PostToolUse (mcp__mcp-context__.*): marca la sesión como "ya lo usó"; si fue
   `list_projects`, guarda las rutas indexadas para que el aviso diga el nombre.
 
+Apagado: variable MCP_CONTEXT_HOOK=off, o crear el archivo `off` en la carpeta
+de estado (efecto inmediato, sin reiniciar Claude Code). Borrarlo lo reactiva.
+
 Estado en $XDG_CACHE_HOME/mcp-context-hook (por defecto ~/.cache). Nunca
 rompe la sesión: ante cualquier error sale callado.
 """
@@ -19,9 +22,11 @@ rompe la sesión: ante cualquier error sale callado.
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 MAX_AVISOS = 2
+CADUCA_SESION = 7 * 24 * 3600  # los marcadores de sesiones viejas se borran
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mcp-context-hook"
 
@@ -50,14 +55,29 @@ def _proyectos(respuesta) -> list[dict]:
     return encontrados
 
 
+def _norm(ruta: str) -> str:
+    # normcase: en Windows "c:\users" y "C:\Users" son la misma ruta (en Linux no cambia nada)
+    return os.path.normcase(os.path.realpath(ruta))
+
+
 def _proyecto_de(cwd: str, proyectos: list[dict]) -> dict | None:
-    cwd = os.path.realpath(cwd)
+    cwd = _norm(cwd)
     mejor = None
     for p in proyectos:
-        ruta = os.path.realpath(p["path"])
+        ruta = _norm(p["path"])
         if (cwd == ruta or cwd.startswith(ruta + os.sep)) and (mejor is None or len(ruta) > len(mejor["path"])):
             mejor = {**p, "path": ruta}
     return mejor
+
+
+def _limpiar(carpeta: Path) -> None:
+    corte = time.time() - CADUCA_SESION
+    for f in carpeta.glob("*"):
+        try:
+            if f.stat().st_mtime < corte:
+                f.unlink()
+        except OSError:
+            pass
 
 
 def main() -> None:
@@ -65,13 +85,15 @@ def main() -> None:
     evento = entrada.get("hook_event_name")
     sesion = entrada.get("session_id") or ""
     herramienta = entrada.get("tool_name") or ""
-    if not sesion:
+    if not sesion or os.environ.get("MCP_CONTEXT_HOOK", "").lower() == "off" or (CACHE / "off").exists():
         return
     marca = CACHE / "sesiones" / sesion
     lista = CACHE / "proyectos.json"
 
     if evento == "PostToolUse" and herramienta.startswith("mcp__mcp-context__"):
         marca.parent.mkdir(parents=True, exist_ok=True)
+        if not marca.exists():
+            _limpiar(marca.parent)
         marca.write_text("usado")
         if herramienta.endswith("__list_projects"):
             proyectos = _proyectos(entrada.get("tool_response"))
