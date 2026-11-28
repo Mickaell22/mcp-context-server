@@ -42,3 +42,18 @@ def test_incremental_reindexa_archivos_sin_chunks_locales(tmp_path, monkeypatch)
     assert count == 1, "b.py no tenia chunks locales: tenia que re-indexarse"
     got = {m["file_path"] for m in ix._collection.get(where={"project_id": pid}, include=["metadatas"])["metadatas"]}
     assert got == {"a.py", "b.py"}
+
+
+def test_indexed_paths_pagina_el_get(tmp_path):
+    """Un solo get() de todo el proyecto rompe con "too many SQL variables" pasados
+    ~32k chunks (caso real: kitty_engine, 38k). _indexed_paths pagina; con una
+    pagina chica se cubren el corte exacto y el resto."""
+    import chromadb
+
+    coll = chromadb.PersistentClient(path=str(tmp_path / "chroma")).get_or_create_collection("paginado")
+    coll.add(ids=[f"c{i}" for i in range(23)], embeddings=[[0.1, 0.2]] * 23,
+             metadatas=[{"project_id": 1, "file_path": f"f{i}.py"} for i in range(23)])
+    coll.add(ids=["otro"], embeddings=[[0.1, 0.2]], metadatas=[{"project_id": 2, "file_path": "ajeno.py"}])
+
+    assert ix._indexed_paths(coll, 1, page=5) == {f"f{i}.py" for i in range(23)}
+    assert ix._indexed_paths(coll, 1, page=23) == {f"f{i}.py" for i in range(23)}

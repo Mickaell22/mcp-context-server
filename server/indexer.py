@@ -386,6 +386,26 @@ def _delete_file_chunks(collection, project_id: int, rel_path: str) -> None:
         logger.warning("No se pudo borrar chunks de %s: %s", rel_path, e)
 
 
+# Chroma resuelve un get() con un parametro SQLite por chunk: sin limite, un
+# proyecto de mas de ~32k chunks (limite de variables de SQLite) falla con
+# "too many SQL variables". Por eso se pagina.
+_GET_PAGE = 5000
+
+
+def _indexed_paths(collection, project_id: int, page: int = _GET_PAGE) -> set[str]:
+    """Rutas que tienen al menos un chunk de este proyecto en el Chroma local."""
+    paths: set[str] = set()
+    offset = 0
+    while True:
+        metas = collection.get(
+            where={"project_id": project_id}, include=["metadatas"], limit=page, offset=offset
+        )["metadatas"]
+        paths.update(m["file_path"] for m in metas)
+        if len(metas) < page:
+            return paths
+        offset += page
+
+
 # Tramos del porcentaje: el escaneo de archivos es barato, los embeddings en CPU
 # son casi todo el tiempo. `progress(percent, mensaje)` es opcional y se llama
 # desde el hilo del indexado.
@@ -413,10 +433,7 @@ def index_project(
         # DEVICE_ID dejo 8 de 57 archivos en Chroma y el incremental respondia
         # "49 sin cambios"). Un hash solo cuenta si el archivo tiene chunks aqui;
         # si no, se re-indexa como nuevo. Una sola consulta de metadatos.
-        present = {
-            m["file_path"]
-            for m in collection.get(where={"project_id": project_id}, include=["metadatas"])["metadatas"]
-        }
+        present = _indexed_paths(collection, project_id)
         existing_hashes = {p: h for p, h in existing_hashes.items() if p in present}
 
     if not incremental:
