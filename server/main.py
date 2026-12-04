@@ -43,11 +43,30 @@ def _get_or_create_session(project_name: str) -> int | None:
     return _active_sessions[project_name]
 
 
+def _hints(solo_lectura: bool, destructiva: bool, red: bool) -> types.ToolAnnotations:
+    # Todas son idempotentes: repetir la llamada no agrega efectos.
+    return types.ToolAnnotations(
+        readOnlyHint=solo_lectura, destructiveHint=destructiva, idempotentHint=True, openWorldHint=red,
+    )
+
+
+# Una tool con varios modos lleva las anotaciones del mas riesgoso (check_updates
+# con sync=true hace pull). Lectura se refiere a proyectos e indice: query/audit/
+# describe registran metricas o cachean, y mandan fragmentos a DeepSeek (red).
+LECTURA = _hints(True, False, False)
+LECTURA_RED = _hints(True, False, True)
+INDEXA = _hints(False, False, False)
+INDEXA_RED = _hints(False, False, True)
+SINCRONIZA = _hints(False, True, True)
+BORRA = _hints(False, True, True)  # red: la base es remota y compartida entre equipos
+
+
 @app.list_tools()
 async def list_tools() -> list[types.Tool]:
     return [
         types.Tool(
             name="query_context",
+            annotations=LECTURA_RED,
             description="Consulta contexto relevante de uno o varios proyectos dado una pregunta en lenguaje natural.",
             inputSchema={
                 "type": "object",
@@ -68,6 +87,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="index_project",
+            annotations=INDEXA_RED,
             description="Re-indexa un proyecto existente en disco. incremental=true solo procesa archivos cambiados. Antes de indexar verifica drift git (local detras del remoto o con cambios sin commitear) y, si lo detecta, devuelve needs_confirmation en vez de indexar: hay que reintentar con acknowledge_drift=true para indexar el estado local de todos modos.",
             inputSchema={
                 "type": "object",
@@ -81,6 +101,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="index_status",
+            annotations=LECTURA,
             description="Avance de los indexados en curso o recien terminados (register_project, index_project, clone_project): estado, porcentaje, fase, tiempo transcurrido y ETA aproximado. Responde al instante aunque haya un indexado corriendo. Solo ve los indexados de este proceso del server; se pierde al reiniciarlo.",
             inputSchema={
                 "type": "object",
@@ -91,11 +112,13 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="list_projects",
+            annotations=LECTURA_RED,
             description="Lista los proyectos disponibles para consultar.",
             inputSchema={"type": "object", "properties": {}},
         ),
         types.Tool(
             name="clone_project",
+            annotations=SINCRONIZA,
             description="Clona un repo de GitHub e indexa automaticamente. Soporta repos publicos y privados.",
             inputSchema={
                 "type": "object",
@@ -107,6 +130,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="register_project",
+            annotations=INDEXA,
             description="Registra e indexa un proyecto local en disco sin necesidad de clonarlo desde GitHub.",
             inputSchema={
                 "type": "object",
@@ -119,6 +143,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="get_file",
+            annotations=LECTURA,
             description="Retorna el contenido completo de un archivo especifico del indice.",
             inputSchema={
                 "type": "object",
@@ -131,6 +156,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="audit_project",
+            annotations=LECTURA_RED,
             description="Corre una bateria de queries de auditoria predefinidas sobre un proyecto y genera un reporte consolidado con hallazgos estructurados (severidad/archivo/linea/fix). Detecta automaticamente si es backend o frontend y corre las categorias correspondientes (incluye 'correctness' para cazar bugs de logica). Con paired_with audita ademas el CONTRATO API entre dos repos hermanos (front+back).",
             inputSchema={
                 "type": "object",
@@ -149,6 +175,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="delete_project",
+            annotations=BORRA,
             description="Elimina un proyecto del indice: borra sus chunks de ChromaDB, sus filas en PostgreSQL y lo saca de la whitelist. Accion irreversible.",
             inputSchema={
                 "type": "object",
@@ -160,6 +187,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="check_server_version",
+            annotations=SINCRONIZA,
             description="Version del PROPIO servidor MCP y actualizacion desde GitHub (distinto de check_updates, que mira los proyectos indexados). Sin argumentos informa que commit corre este equipo y que commits nuevos hay en el remoto. Con update=true hace git pull --ff-only del repo del server y, solo si el commit nuevo toco requirements.txt, reinstala las dependencias en su venv. Nunca se reinicia solo: despues hay que reiniciar Claude Code para cargar el codigo nuevo.",
             inputSchema={
                 "type": "object",
@@ -170,6 +198,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="describe_project",
+            annotations=LECTURA_RED,
             description="Reconocimiento de un proyecto ANTES de escribir codigo en el: que patrones sigue y como se conecta. Devuelve datos medidos del indice sin LLM (stack y dependencias, paleta de colores con sus tokens, modulos mas importados, estructura de carpetas, convencion de nombres) MAS una guia sintetizada (arquitectura, unidad tipica, flujo de datos, pasos para agregar una feature siguiendo el patron existente). El resultado se cachea hasta el proximo re-indexado.",
             inputSchema={
                 "type": "object",
@@ -183,6 +212,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="check_updates",
+            annotations=SINCRONIZA,
             description="Revisa que proyectos de este equipo estan desactualizados: si el repo local esta detras de GitHub (behind/ahead/dirty, hace fetch) y si el indice de Chroma esta detras del codigo. Con sync=true los pone al dia: git pull (solo si el fast-forward es seguro: nunca con cambios sin commitear ni commits sin pushear) + re-indexado incremental.",
             inputSchema={
                 "type": "object",
@@ -194,6 +224,7 @@ async def list_tools() -> list[types.Tool]:
         ),
         types.Tool(
             name="find_usages",
+            annotations=LECTURA,
             description="Busca que archivos importan o usan un simbolo, clase, funcion o modulo especifico. Requiere que el proyecto haya sido indexado con esta version del servidor.",
             inputSchema={
                 "type": "object",

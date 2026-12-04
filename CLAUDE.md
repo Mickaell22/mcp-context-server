@@ -93,6 +93,7 @@ mcp-context-server/
 
 ## Decisiones de diseno importantes
 
+- **Toda tool declara los cuatro hints de MCP** (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) con las constantes de `main.py`. Si tiene varios modos, lleva los del mas riesgoso.
 - **ChromaDB usa PersistentClient** apuntando a `CHROMA_PERSIST_PATH`. Nunca usar `chromadb.Client()` en memoria — el indice se pierde al reiniciar.
 - **No modelos locales**. El hardware no tiene GPU. Todo AI va por API de DeepSeek.
 - **El MCP solo escribe en `PROJECTS_BASE_PATH`** al clonar repos. Nunca modifica archivos de proyectos existentes.
